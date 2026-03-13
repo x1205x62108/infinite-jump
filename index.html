@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>無限跳躍 (Infinite Jump) - 像素精緻版</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 400px;
+            box-shadow: 0 0 30px rgba(0,255,255,0.3);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        #gameCanvas {
+            background: linear-gradient(to bottom, #16213e, #0f3460);
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            color: #00ffff;
+            text-align: center;
+            width: 100%;
+            pointer-events: none;
+            text-shadow: 0 0 5px #00ffff;
+        }
+        h1 { margin: 0; font-size: 28px; }
+        p { margin: 5px 0; font-size: 18px; color: #e94560; text-shadow: 0 0 5px #e94560; }
+        #startBtn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            background: linear-gradient(45deg, #e94560, #0f3460);
+            color: white;
+            border: 2px solid #00ffff;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 0 15px #e94560;
+            pointer-events: auto;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+        #startBtn:hover { box-shadow: 0 0 25px #00ffff; transform: translate(-50%, -50%) scale(1.05); }
+        #startBtn:active { transform: translate(-50%, -50%) scale(0.95); }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="ui">
+            <h1>♾️ CYBER JUMP ♾️</h1>
+            <p>SCORE: <span id="scoreDisplay">0</span> | HIGH SCORE: <span id="highScoreDisplay">0</span></p>
+        </div>
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <button id="startBtn">START / 開始 (SPACE)</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const startBtn = document.getElementById('startBtn');
+
+        let isPlaying = false;
+        let score = 0;
+        let highScore = localStorage.getItem('infiniteJumpHighScore') || 0;
+        highScoreDisplay.innerText = highScore;
+        let frameCount = 0;
+        let gameSpeed = 5;
+
+        // Emoji 作為丹青繪製的高級素材 (模擬 Nano Banana 生成)
+        const sprites = {
+            player: '🦊',
+            drone: '🛸',
+            spike: '🔥',
+            crystal: '💎'
+        };
+
+        const player = {
+            x: 80, y: 300, width: 40, height: 40, dy: 0,
+            jumpPower: -13, gravity: 0.65, grounded: false
+        };
+
+        let obstacles = [];
+        let particles = [];
+        let stars = Array.from({length: 50}, () => ({
+            x: Math.random() * canvas.width,
+            y: Math.random() * 250,
+            size: Math.random() * 2,
+            speed: Math.random() * 0.5 + 0.1
+        }));
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!isPlaying) startGame(); else jump();
+            }
+        });
+        window.addEventListener('mousedown', () => {
+            if (!isPlaying) startGame(); else jump();
+        });
+        startBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startGame();
+        });
+
+        function jump() {
+            if (player.grounded) {
+                player.dy = player.jumpPower;
+                player.grounded = false;
+                createParticles(player.x + 20, player.y + 40, 10, '#00ffff');
+            }
+        }
+
+        function startGame() {
+            isPlaying = true;
+            score = 0;
+            gameSpeed = 6;
+            obstacles = [];
+            particles = [];
+            player.y = 300;
+            player.dy = 0;
+            startBtn.style.display = 'none';
+            gameLoop();
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('infiniteJumpHighScore', highScore);
+                highScoreDisplay.innerText = highScore;
+            }
+            startBtn.innerText = 'GAME OVER | RESTART';
+            startBtn.style.display = 'block';
+            createParticles(player.x + 20, player.y + 20, 30, '#e94560');
+        }
+
+        function createParticles(x, y, count, color) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+                    life: 1, color: color
+                });
+            }
+        }
+
+        function update() {
+            if (!isPlaying) return;
+
+            player.dy += player.gravity;
+            player.y += player.dy;
+
+            if (player.y + player.height > canvas.height - 40) {
+                player.y = canvas.height - 40 - player.height;
+                player.dy = 0;
+                player.grounded = true;
+            }
+
+            // 星空背景移動
+            stars.forEach(s => {
+                s.x -= s.speed * (gameSpeed * 0.2);
+                if (s.x < 0) { s.x = canvas.width; s.y = Math.random() * 250; }
+            });
+
+            if (frameCount % Math.max(50, 100 - Math.floor(score/10)) === 0) {
+                let type = Math.random();
+                if (type > 0.8) obstacles.push({ x: canvas.width, y: canvas.height - 120, width: 40, height: 40, type: 'drone' });
+                else if (type > 0.4) obstacles.push({ x: canvas.width, y: canvas.height - 80, width: 40, height: 40, type: 'spike' });
+                else obstacles.push({ x: canvas.width, y: canvas.height - 150, width: 30, height: 30, type: 'crystal', collected: false });
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.x -= gameSpeed;
+
+                // 碰撞判定 (縮小 hitbox 讓遊戲更公平)
+                let hitBuffer = 10;
+                if (!obs.collected &&
+                    player.x + hitBuffer < obs.x + obs.width - hitBuffer &&
+                    player.x + player.width - hitBuffer > obs.x + hitBuffer &&
+                    player.y + hitBuffer < obs.y + obs.height - hitBuffer &&
+                    player.y + player.height - hitBuffer > obs.y + hitBuffer) {
+                    
+                    if (obs.type === 'crystal') {
+                        obs.collected = true;
+                        score += 50;
+                        createParticles(obs.x + 15, obs.y + 15, 15, '#f1c40f');
+                    } else {
+                        gameOver();
+                    }
+                }
+
+                if (obs.x + obs.width < 0) {
+                    if (obs.type !== 'crystal' && !obs.collected) {
+                        score += 10;
+                        if (score % 100 === 0) gameSpeed += 0.5;
+                    }
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            scoreDisplay.innerText = score;
+            frameCount++;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 畫星空
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            stars.forEach(s => { ctx.fillRect(s.x, s.y, s.size, s.size); });
+
+            // 畫霓虹地板
+            ctx.fillStyle = '#0f3460';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+            ctx.fillStyle = '#e94560';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 5);
+            ctx.fillStyle = '#00ffff';
+            ctx.globalAlpha = 0.5;
+            for(let i = 0; i < canvas.width; i+=40) {
+                let offset = (frameCount * gameSpeed) % 40;
+                ctx.fillRect(i - offset, canvas.height - 35, 20, 35);
+            }
+            ctx.globalAlpha = 1;
+
+            // 畫主角
+            if (isPlaying || player.y < 300) {
+                ctx.font = "40px Arial";
+                ctx.textAlign = "left";
+                ctx.textBaseline = "top";
+                ctx.fillText(sprites.player, player.x, player.y);
+            }
+
+            // 畫障礙物/道具
+            obstacles.forEach(obs => {
+                if(obs.collected) return;
+                ctx.font = obs.type === 'crystal' ? "30px Arial" : "40px Arial";
+                ctx.fillText(sprites[obs.type], obs.x, obs.y);
+            });
+
+            // 粒子系統
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                if (p.life <= 0) particles.splice(i, 1);
+                else {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 6, 6);
+                    ctx.globalAlpha = 1;
+                }
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            if (isPlaying) requestAnimationFrame(gameLoop);
+        }
+        draw();
+    </script>
+</body>
+</html>
